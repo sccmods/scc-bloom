@@ -13,6 +13,15 @@
 //         SetPixelShaderConstantF at +0x274AF
 //   Both calls are "call dword ptr [ecx+1B4h]" (6 bytes). They are redirected to a stub with the
 //   same stdcall signature that scales the float4 and forwards to the real device method.
+//
+// [Post]. RVA 0x177B7 = cdecl SetPixelShaderByIndex(pass, index, 0).
+//   +0x24E5F binds PS 0x47 (DOF mask) in 0x24CDD; DisableDOF skips that bind.
+//   +0x24ABB binds PS 0x3C (bloom bright-pass + DOF CoC extract) in 0x247C1; GlowCue skips it while
+//   the B&W filter is on (1) or off (2), so the plain copy PS 0x53 bound just before feeds the raw
+//   scene into the bloom/DOF chain: the picture glows.
+//   Exe 0x8333E0 = cdecl(float target, float fade, obj): B&W ("in shadow") filter blend, target 1 =
+//   on. Its four calls 0x518AFB, 0x56B25C, 0x56B34F, 0x833437 are redirected: the target is recorded
+//   when the call applies (obj && obj+0x164), and DisableBWFilter passes 0 instead.
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -47,6 +56,9 @@ struct Settings {
     float small = 1.0f;      // per-size weight multipliers (tight glow ... wide haze)
     float medium = 1.0f;
     float large = 1.0f;
+    bool noDof = false;  // [Post]
+    bool noBw = false;
+    int glowCue = 0;     // 0 off, 1 while the B&W filter is on, 2 while it is off
 };
 volatile Settings g_s;
 FILETIME g_iniTime{};
@@ -61,15 +73,23 @@ void LoadSettings(bool log) {
         s.small = Clamp(ReadFloat("Bloom", "SmallWeight", 1.0f), 0.0f, 100.0f);
         s.medium = Clamp(ReadFloat("Bloom", "MediumWeight", 1.0f), 0.0f, 100.0f);
         s.large = Clamp(ReadFloat("Bloom", "LargeWeight", 1.0f), 0.0f, 100.0f);
+        s.noDof = GetPrivateProfileIntA("Post", "DisableDOF", 0, g_ini) != 0;
+        s.noBw = GetPrivateProfileIntA("Post", "DisableBWFilter", 0, g_ini) != 0;
+        UINT cue = GetPrivateProfileIntA("Post", "GlowCue", 0, g_ini);
+        s.glowCue = cue <= 2 ? (int)cue : 0;
     }  // Enable = 0: all multipliers stay 1.0 = vanilla
     g_s.intensity = s.intensity;
     g_s.threshold = s.threshold;
     g_s.small = s.small;
     g_s.medium = s.medium;
     g_s.large = s.large;
+    g_s.noDof = s.noDof;
+    g_s.noBw = s.noBw;
+    g_s.glowCue = s.glowCue;
     if (log)
-        Log("Settings: Intensity=%.3f Threshold=%.3f Small=%.3f Medium=%.3f Large=%.3f", s.intensity,
-            s.threshold, s.small, s.medium, s.large);
+        Log("Settings: Intensity=%.3f Threshold=%.3f Small=%.3f Medium=%.3f Large=%.3f DisableDOF=%d "
+            "DisableBWFilter=%d GlowCue=%d",
+            s.intensity, s.threshold, s.small, s.medium, s.large, s.noDof, s.noBw, s.glowCue);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -189,7 +209,119 @@ bool InstallHooks(HMODULE render) {
     return true;
 }
 
+// ---------------------------------------------------------------------------------------------
+// [Post]
+// ---------------------------------------------------------------------------------------------
+DWORD RelTarget(const BYTE* p) { return reinterpret_cast<DWORD>(p) + 5 + *reinterpret_cast<const int*>(p + 1); }
+
+bool WriteRelCall(BYTE* p, void* to) {
+    BYTE code[5] = {0xE8};
+    *reinterpret_cast<DWORD*>(code + 1) = reinterpret_cast<DWORD>(to) - (reinterpret_cast<DWORD>(p) + 5);
+    return WriteCodeAtomic(reinterpret_cast<DWORD>(p), code, sizeof(code));
+}
+
+using PsByIndexFn = int(__cdecl*)(void* pass, int index, int flags);
+PsByIndexFn g_psByIndex = nullptr;
+volatile float g_bwTarget = 0.0f;  // last B&W filter target the game asked for (1 = in shadow)
+
+int __cdecl Stub_DofPs(void* pass, int index, int flags) {
+    if (g_s.noDof) return 0;
+    return g_psByIndex(pass, index, flags);
+}
+
+int __cdecl Stub_ExtractPs(void* pass, int index, int flags) {
+    int cue = g_s.glowCue;
+    if (cue && (cue == 1) == (g_bwTarget >= 0.5f)) return 0;
+    return g_psByIndex(pass, index, flags);
+}
+
+constexpr DWORD kVaBwFilter = 0x8333E0;
+using BwFilterFn = void(__cdecl*)(float target, float fade, void* obj);
+
+void __cdecl Stub_BwFilter(float target, float fade, void* obj) {
+    __try {
+        if (obj && *reinterpret_cast<const DWORD*>(static_cast<BYTE*>(obj) + 0x164)) g_bwTarget = target;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+    }
+    reinterpret_cast<BwFilterFn>(kVaBwFilter)(g_s.noBw ? 0.0f : target, fade, obj);
+}
+
+struct ExeCall {
+    DWORD va;
+    const char* anchor;  // starts at the call
+};
+const ExeCall kBwCalls[] = {
+    {0x518AFB, "E8 ?? ?? ?? ?? D9 05 ?? ?? ?? ?? 83 C4 0C 33 F6 56 51"},
+    {0x56B25C, "E8 ?? ?? ?? ?? 83 C4 0C 83 3D ?? ?? ?? ?? ?? 0F 8C"},
+    {0x56B34F, "E8 ?? ?? ?? ?? 83 C4 0C 83 3D ?? ?? ?? ?? ?? 7C 77 7F 09"},
+    {0x833437, "E8 ?? ?? ?? ?? 83 C4 0C C3"},
+};
+
+// All four or none: a partly redirected set would record a stale target.
+void InstallBwHooks() {
+    if (GetModuleHandleA(nullptr) != reinterpret_cast<HMODULE>(0x400000)) {
+        Log("Not Conviction_game.exe at 0x400000; DisableBWFilter / GlowCue not installed");
+        return;
+    }
+    void* stub = reinterpret_cast<void*>(&Stub_BwFilter);
+    for (const ExeCall& c : kBwCalls) {
+        const BYTE* p = reinterpret_cast<const BYTE*>(c.va);
+        DWORD t = scc::CheckBytes(c.va, c.anchor) ? RelTarget(p) : 0;
+        if (t != kVaBwFilter && t != reinterpret_cast<DWORD>(stub)) {
+            Log("Unexpected bytes at %08lX (B&W filter call); DisableBWFilter / GlowCue not installed", c.va);
+            return;
+        }
+    }
+    for (const ExeCall& c : kBwCalls) {
+        BYTE* p = reinterpret_cast<BYTE*>(c.va);
+        if (RelTarget(p) == reinterpret_cast<DWORD>(stub)) continue;
+        if (WriteRelCall(p, stub)) Log("Hooked %08lX B&W filter call", c.va);
+        else Log("VirtualProtect failed at %08lX", c.va);
+    }
+}
+
+struct PsSite {
+    DWORD rva;           // the 5-byte call to +0x177B7
+    unsigned char index; // push imm8 before it (6A 00 6A ii 56)
+    const char* tail;    // bytes after the call
+    void* stub;
+    const char* what;
+};
+const PsSite kPsSites[] = {
+    {0x24E5F, 0x47, "8B 06 8B 08 83 C4 18 6A 00 68", reinterpret_cast<void*>(&Stub_DofPs), "PS 0x47 (DOF)"},
+    {0x24ABB, 0x3C, "8B 06 8B 08 83 C4 34", reinterpret_cast<void*>(&Stub_ExtractPs), "PS 0x3C (bloom/CoC extract)"},
+};
+constexpr DWORD kRvaPsByIndex = 0x177B7;
+
+void InstallPsHooks(BYTE* base) {
+    g_psByIndex = reinterpret_cast<PsByIndexFn>(base + kRvaPsByIndex);
+    // 0x177B7: push [esp+0Ch] ; push [esp+0Ch] ; call (shader lookup)
+    if (!scc::CheckBytes(reinterpret_cast<DWORD>(g_psByIndex), "FF 74 24 0C FF 74 24 0C E8")) {
+        Log("Unexpected bytes at LeadD3DRender+0x%lX; [Post] DOF / GlowCue not installed", kRvaPsByIndex);
+        return;
+    }
+    for (const PsSite& s : kPsSites) {
+        BYTE* p = base + s.rva;
+        const unsigned char pre[] = {0x6A, 0x00, 0x6A, s.index, 0x56};
+        DWORD t = memcmp(p - 5, pre, sizeof(pre)) == 0 && p[0] == 0xE8 &&
+                          scc::CheckBytes(reinterpret_cast<DWORD>(p + 5), s.tail)
+                      ? RelTarget(p)
+                      : 0;
+        if (t == reinterpret_cast<DWORD>(s.stub)) continue;
+        if (t != reinterpret_cast<DWORD>(g_psByIndex)) {
+            Log("Unexpected bytes at LeadD3DRender+0x%lX (%s); not patched", s.rva, s.what);
+            continue;
+        }
+        if (WriteRelCall(p, s.stub)) Log("Hooked LeadD3DRender+0x%lX %s", s.rva, s.what);
+        else Log("VirtualProtect failed at LeadD3DRender+0x%lX", s.rva);
+    }
+}
+
 DWORD WINAPI Worker(LPVOID) {
+    // Leave [Post] features to Fusion Fix when it is installed.
+    bool post = !scc::FusionFixPresent();
+    if (!post) Log("Fusion Fix found; [Post] left to it");
+    if (post) InstallBwHooks();
     HMODULE render = nullptr;
     for (int i = 0; i < 60000 && !(render = GetModuleHandleA("LeadD3DRender.dll")); ++i) Sleep(5);
     if (!render) {
@@ -197,6 +329,7 @@ DWORD WINAPI Worker(LPVOID) {
         return 0;
     }
     WaitModuleReady(render);  // not while the loader is still relocating it
+    if (post) InstallPsHooks(reinterpret_cast<BYTE*>(render));
     if (!InstallHooks(render)) return 0;
 
     // Live reload: edit the INI while playing and the change applies within half a second.
@@ -221,8 +354,9 @@ DWORD WINAPI Worker(LPVOID) {
 extern "C" __declspec(dllexport) int __cdecl ConvictionReload() {
     IniTime(&g_iniTime);
     LoadSettings(false);
-    Log("Settings reloaded (Conviction.Sync): Intensity=%.3f Threshold=%.3f Small=%.3f Medium=%.3f Large=%.3f",
-        g_s.intensity, g_s.threshold, g_s.small, g_s.medium, g_s.large);
+    Log("Settings reloaded (Conviction.Sync): Intensity=%.3f Threshold=%.3f Small=%.3f Medium=%.3f Large=%.3f "
+        "DisableDOF=%d DisableBWFilter=%d GlowCue=%d",
+        g_s.intensity, g_s.threshold, g_s.small, g_s.medium, g_s.large, g_s.noDof, g_s.noBw, g_s.glowCue);
     return 1;
 }
 
