@@ -20,8 +20,11 @@
 //   the B&W filter is on (1) or off (2), so the plain copy PS 0x53 bound just before feeds the raw
 //   scene into the bloom/DOF chain: the picture glows.
 //   Exe 0x8333E0 = cdecl(float target, float fade, obj): B&W ("in shadow") filter blend, target 1 =
-//   on. Its four calls 0x518AFB, 0x56B25C, 0x56B34F, 0x833437 are redirected: the target is recorded
-//   when the call applies (obj && obj+0x164), and DisableBWFilter passes 0 instead.
+//   on, obj = the player's viewport. Its four calls 0x518AFB, 0x56B25C, 0x56B34F, 0x833437 are
+//   redirected: the target is recorded per viewport when the call applies (obj && obj+0x164), and
+//   DisableBWFilter passes 0 instead. GlowCue matches the drawn view to its viewport by PostOptions*
+//   (post pass +0xB8 = [[obj+0x164]+4], exe 0x7896B1). A live DisableBWFilter change re-sends each
+//   viewport's state (ConvictionReload, game thread).
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -90,6 +93,39 @@ void LoadSettings(bool log) {
         Log("Settings: Intensity=%.3f Threshold=%.3f Small=%.3f Medium=%.3f Large=%.3f DisableDOF=%d "
             "DisableBWFilter=%d GlowCue=%d",
             s.intensity, s.threshold, s.small, s.medium, s.large, s.noDof, s.noBw, s.glowCue);
+}
+
+// The watcher thread and Conviction.Sync's ConvictionReload (game thread) both reload: one at a
+// time, and again while the file changed during the read, so the last save always wins.
+CRITICAL_SECTION g_loadLock;
+
+void Reload(bool log) {
+    EnterCriticalSection(&g_loadLock);
+    for (int i = 0; i < 4; ++i) {
+        FILETIME before{}, after{};
+        IniTime(&before);
+        LoadSettings(log);
+        IniTime(&after);
+        g_iniTime = after;
+        if (CompareFileTime(&before, &after) == 0) break;
+    }
+    LeaveCriticalSection(&g_loadLock);
+}
+
+// One watcher poll: reloads once the INI time differs and has stayed the same for one poll.
+void WatchIni() {
+    static FILETIME s_seen{};
+    FILETIME t;
+    if (!IniTime(&t)) return;
+    EnterCriticalSection(&g_loadLock);
+    bool changed = CompareFileTime(&t, &g_iniTime) != 0;
+    LeaveCriticalSection(&g_loadLock);
+    if (!changed) return;
+    if (CompareFileTime(&t, &s_seen) != 0) {
+        s_seen = t;  // still being written, perhaps
+        return;
+    }
+    Reload(true);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -209,28 +245,150 @@ bool WriteRelCall(BYTE* p, void* to) {
 
 using PsByIndexFn = int(__cdecl*)(void* pass, int index, int flags);
 PsByIndexFn g_psByIndex = nullptr;
-volatile float g_bwTarget = 0.0f;  // last B&W filter target the game asked for (1 = in shadow)
+
+// The B&W filter belongs to a viewport (0x8333E0's obj = [pawn+0xA24]+0x430), one per split-screen
+// player. The view being drawn is matched by its PostOptions*: the viewport's blend output
+// [[obj+0x164]+4], copied into the view at exe 0x7896B1 and read by the post pass at +0xB8.
+// Written on the game thread, read on the render thread (a torn read costs one frame).
+struct BwState {
+    void* obj;
+    const void* post;
+    float target;  // what the game asked for (1 = in shadow)
+    float fade;
+    int applied;   // DisableBWFilter the filter last got (-1 none)
+    bool p1;
+};
+constexpr int kBw = 4;
+BwState g_bw[kBw] = {};
+volatile LONG g_bwCount = 0;
+volatile bool g_bwLinked = false;  // a drawn view matched a viewport's PostOptions*
+bool g_bwHooked = false;
+
+constexpr DWORD kVaGetEngine = 0x792C63;  // UGameEngine* __cdecl()
+
+// obj's index in the engine's viewports (client +0x44, TArray +0x2C; 0 = player 1), or -1.
+int ViewportIndex(void* obj) {
+    __try {
+        BYTE* eng = reinterpret_cast<BYTE*(__cdecl*)()>(kVaGetEngine)();
+        BYTE* client = eng ? *reinterpret_cast<BYTE**>(eng + 0x44) : nullptr;
+        if (!client) return -1;
+        void** vps = *reinterpret_cast<void***>(client + 0x2C);
+        int n = *reinterpret_cast<int*>(client + 0x30);
+        for (int i = 0; vps && i < n && i < 8; ++i)
+            if (vps[i] == obj) return i;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+    }
+    return -1;
+}
+
+const void* PostOf(void* obj) {
+    BYTE* st = *reinterpret_cast<BYTE**>(static_cast<BYTE*>(obj) + 0x164);
+    return st ? *reinterpret_cast<const void**>(st + 4) : nullptr;
+}
+
+// Game thread.
+BwState* RecordBw(void* obj, float target, float fade) {
+    BwState* e = nullptr;
+    for (LONG i = 0; i < g_bwCount && !e; ++i)
+        if (g_bw[i].obj == obj) e = &g_bw[i];
+    if (!e) {
+        if (g_bwCount < kBw) {
+            e = &g_bw[g_bwCount];
+            *e = {obj, nullptr, 0.0f, 0.0f, -1, false};
+            InterlockedIncrement(&g_bwCount);
+        } else {
+            e = &g_bw[0];  // full: reuse one whose viewport is gone
+            for (LONG i = 0; i < kBw; ++i)
+                if (ViewportIndex(g_bw[i].obj) < 0) e = &g_bw[i];
+            e->obj = obj;
+            e->applied = -1;
+        }
+    }
+    __try {
+        e->post = PostOf(obj);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        e->post = nullptr;
+    }
+    e->target = target;
+    e->fade = fade;
+    e->p1 = ViewportIndex(obj) == 0;
+    return e;
+}
+
+// Render thread: the game's B&W target for the view whose PostOptions* is post. Until a view has
+// matched once, every view follows player 1.
+float BwTargetFor(const void* post) {
+    const BwState* p1 = nullptr;
+    for (LONG i = 0; i < g_bwCount; ++i) {
+        const BwState& e = g_bw[i];
+        if (post && e.post == post) {
+            g_bwLinked = true;
+            return e.target;
+        }
+        if (e.p1) p1 = &e;
+    }
+    return !g_bwLinked && p1 ? p1->target : 0.0f;
+}
 
 int __cdecl Stub_DofPs(void* pass, int index, int flags) {
     if (g_s.noDof) return 0;
     return g_psByIndex(pass, index, flags);
 }
 
+// ebx at the +0x24ABB call = the post pass (this of +0x247C1); its +0xB8 is the view's PostOptions*.
+const BYTE* volatile g_extractPass = nullptr;
+
 int __cdecl Stub_ExtractPs(void* pass, int index, int flags) {
     int cue = g_s.glowCue;
-    if (cue && (cue == 1) == (g_bwTarget >= 0.5f)) return 0;
+    if (cue) {
+        const void* post = nullptr;
+        __try {
+            if (const BYTE* pp = g_extractPass) post = *reinterpret_cast<const void* const*>(pp + 0xB8);
+        } __except (EXCEPTION_EXECUTE_HANDLER) {
+        }
+        if ((cue == 1) == (BwTargetFor(post) >= 0.5f)) return 0;
+    }
     return g_psByIndex(pass, index, flags);
+}
+
+void* g_extractImpl = reinterpret_cast<void*>(&Stub_ExtractPs);
+
+__declspec(naked) void Thunk_ExtractPs() {
+    __asm {
+        mov dword ptr [g_extractPass], ebx
+        jmp dword ptr [g_extractImpl]
+    }
 }
 
 constexpr DWORD kVaBwFilter = 0x8333E0;
 using BwFilterFn = void(__cdecl*)(float target, float fade, void* obj);
 
 void __cdecl Stub_BwFilter(float target, float fade, void* obj) {
+    bool no = g_s.noBw;
     __try {
-        if (obj && *reinterpret_cast<const DWORD*>(static_cast<BYTE*>(obj) + 0x164)) g_bwTarget = target;
+        if (obj && *reinterpret_cast<const DWORD*>(static_cast<BYTE*>(obj) + 0x164))
+            RecordBw(obj, target, fade)->applied = no ? 1 : 0;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
     }
-    reinterpret_cast<BwFilterFn>(kVaBwFilter)(g_s.noBw ? 0.0f : target, fade, obj);
+    reinterpret_cast<BwFilterFn>(kVaBwFilter)(no ? 0.0f : target, fade, obj);
+}
+
+// DisableBWFilter changed live (game thread): the game only calls the filter on a light / shadow
+// change, so hand each live viewport its current state again.
+void ApplyBwNow() {
+    if (!g_bwHooked) return;
+    bool no = g_s.noBw;
+    for (LONG i = 0; i < g_bwCount; ++i) {
+        BwState& e = g_bw[i];
+        if (e.applied == (no ? 1 : 0) || ViewportIndex(e.obj) < 0) continue;
+        __try {
+            if (!*reinterpret_cast<const DWORD*>(static_cast<BYTE*>(e.obj) + 0x164)) continue;
+            reinterpret_cast<BwFilterFn>(kVaBwFilter)(no ? 0.0f : e.target, e.fade, e.obj);
+            e.applied = no ? 1 : 0;
+            Log("B&W filter %s for viewport %p (game target %.0f)", no ? "off" : "back", e.obj, e.target);
+        } __except (EXCEPTION_EXECUTE_HANDLER) {
+        }
+    }
 }
 
 struct ExeCall {
@@ -251,6 +409,10 @@ void InstallBwHooks() {
         return;
     }
     void* stub = reinterpret_cast<void*>(&Stub_BwFilter);
+    if (!scc::CheckBytes(kVaGetEngine, "83 3D 78 21 3A 01 00 75 09 A1 70 23")) {
+        Log("Unexpected bytes at %08lX (GetEngine); DisableBWFilter / GlowCue not installed", kVaGetEngine);
+        return;
+    }
     for (const ExeCall& c : kBwCalls) {
         const BYTE* p = reinterpret_cast<const BYTE*>(c.va);
         DWORD t = scc::CheckBytes(c.va, c.anchor) ? RelTarget(p) : 0;
@@ -265,6 +427,7 @@ void InstallBwHooks() {
         if (WriteRelCall(p, stub)) Log("Hooked %08lX B&W filter call", c.va);
         else Log("VirtualProtect failed at %08lX", c.va);
     }
+    g_bwHooked = true;
 }
 
 struct PsSite {
@@ -274,9 +437,9 @@ struct PsSite {
     void* stub;
     const char* what;
 };
-const PsSite kPsSites[] = {
+PsSite kPsSites[] = {
     {0x24E5F, 0x47, "8B 06 8B 08 83 C4 18 6A 00 68", reinterpret_cast<void*>(&Stub_DofPs), "PS 0x47 (DOF)"},
-    {0x24ABB, 0x3C, "8B 06 8B 08 83 C4 34", reinterpret_cast<void*>(&Stub_ExtractPs), "PS 0x3C (bloom/CoC extract)"},
+    {0x24ABB, 0x3C, "8B 06 8B 08 83 C4 34", reinterpret_cast<void*>(&Thunk_ExtractPs), "PS 0x3C (bloom/CoC extract)"},
 };
 constexpr DWORD kRvaPsByIndex = 0x177B7;
 
@@ -286,6 +449,11 @@ void InstallPsHooks(BYTE* base) {
     if (!scc::CheckBytes(reinterpret_cast<DWORD>(g_psByIndex), "FF 74 24 0C FF 74 24 0C E8")) {
         Log("Unexpected bytes at LeadD3DRender+0x%lX; [Post] DOF / GlowCue not installed", kRvaPsByIndex);
         return;
+    }
+    // +0x247C9: mov ebx,ecx ; mov eax,[ebx] ; mov esi,[eax+4] (ebx = the post pass up to the call)
+    if (!scc::CheckBytes(reinterpret_cast<DWORD>(base + 0x247C9), "8B D9 8B 03 8B 70 04")) {
+        Log("Unexpected bytes at LeadD3DRender+0x247C9; GlowCue follows player 1 in split screen");
+        kPsSites[1].stub = reinterpret_cast<void*>(&Stub_ExtractPs);
     }
     for (const PsSite& s : kPsSites) {
         BYTE* p = base + s.rva;
@@ -319,15 +487,12 @@ DWORD WINAPI Worker(LPVOID) {
     if (post) InstallPsHooks(reinterpret_cast<BYTE*>(render));
     if (!InstallHooks(render)) return 0;
 
-    // Live reload: edit the INI while playing and the change applies within half a second.
+    // Live reload without Conviction.Sync: a change applies within a second (DisableBWFilter from
+    // the next light / shadow change; through Sync it applies at once).
     bool live = GetPrivateProfileIntA("MAIN", "LiveReload", 1, g_ini) != 0;
     while (live) {
         Sleep(500);
-        FILETIME t;
-        if (IniTime(&t) && CompareFileTime(&t, &g_iniTime) != 0) {
-            g_iniTime = t;
-            LoadSettings(true);
-        }
+        WatchIni();
     }
     return 0;
 }
@@ -336,11 +501,12 @@ DWORD WINAPI Worker(LPVOID) {
 
 // Re-reads this mod's INI and applies every setting that can change while the game runs.
 // Called by Conviction.Sync on the game thread whenever the INI changes. Returns 1.
-// The stubs read g_s on every upload, so this is all it takes (Enable included). The INI time is
-// taken first so the LiveReload watcher sees no change and does not reload a second time.
+// The stubs read g_s on every upload (Enable included); a changed DisableBWFilter is handed to each
+// viewport's filter at once. Reload() records the INI time, so the LiveReload watcher does not
+// reload again.
 extern "C" __declspec(dllexport) int __cdecl ConvictionReload() {
-    IniTime(&g_iniTime);
-    LoadSettings(false);
+    Reload(false);
+    ApplyBwNow();
     Log("Settings reloaded (Conviction.Sync): Intensity=%.3f Threshold=%.3f Small=%.3f Medium=%.3f Large=%.3f "
         "DisableDOF=%d DisableBWFilter=%d GlowCue=%d",
         g_s.intensity, g_s.threshold, g_s.small, g_s.medium, g_s.large, g_s.noDof, g_s.noBw, g_s.glowCue);
@@ -351,6 +517,7 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
     if (reason != DLL_PROCESS_ATTACH) return TRUE;
     DisableThreadLibraryCalls(module);
     InitializeCriticalSection(&g_logLock);
+    InitializeCriticalSection(&g_loadLock);
     GetModuleFileNameA(module, g_dir, MAX_PATH);
     if (char* slash = strrchr(g_dir, '\\')) *slash = '\0';
     snprintf(g_ini, sizeof(g_ini), "%s\\ConvictionBloom.ini", g_dir);
