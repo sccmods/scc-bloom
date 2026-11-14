@@ -102,8 +102,8 @@ inline SetPSConstF RealSet(void* dev) {
     return *reinterpret_cast<SetPSConstF*>(*reinterpret_cast<BYTE**>(dev) + kVfSetPixelShaderConstantF);
 }
 
-// Per site: another mod's stub that already sat at the call (ConvictionSonar hooks c11 too and
-// hooks it alone if Bloom is late), or null for the real device method. Set before the patch.
+// Per site: a stub another mod already put at the call (scc::ChainCall6), or null for the real
+// device method. Set before the patch.
 SetPSConstF g_next[2] = {};
 
 inline SetPSConstF Next(int site, void* dev) {
@@ -167,17 +167,6 @@ DWORD CallAt(const BYTE* base, const Site& s) {
     return reinterpret_cast<DWORD>(p) + 5 + *reinterpret_cast<const int*>(p + 1);
 }
 
-bool SiteHooked(const BYTE* base, const Site& s) { return CallAt(base, s) == reinterpret_cast<DWORD>(s.stub); }
-
-// Other mods (DarkAmbient, Sonar, ShadowGlow) patch LeadD3DRender pages from their own threads,
-// and the render thread may already run this code: WriteCodeAtomic takes the shared patch lock and
-// swaps the 6 bytes in one locked write.
-bool Patch(BYTE* base, const Site& s) {
-    BYTE* p = base + s.rva;
-    BYTE code[6] = {0xE8, 0, 0, 0, 0, 0x90};
-    *reinterpret_cast<DWORD*>(code + 1) = reinterpret_cast<DWORD>(s.stub) - (reinterpret_cast<DWORD>(p) + 5);
-    return WriteCodeAtomic(reinterpret_cast<DWORD>(p), code, sizeof(code));
-}
 
 bool InstallHooks(HMODULE render) {
     BYTE* base = reinterpret_cast<BYTE*>(render);
@@ -186,25 +175,23 @@ bool InstallHooks(HMODULE render) {
         Log("LeadD3DRender.dll timestamp %08lX (expected 4C097A39); relying on byte checks",
             nt->FileHeader.TimeDateStamp);
     // A site holds the original device call, our own stub, or another mod's "E8 <rel32> 90" stub
-    // with the same signature (ConvictionSonar's c11 hook), which we then call instead of the device.
+    // with the same signature, which we then call instead of the device.
     for (const Site& s : kSites) {
         if (!CallAt(base, s) && !SiteMatches(base, s)) {
             Log("Unexpected bytes at LeadD3DRender+0x%lX (%s); nothing patched", s.rva, s.what);
             return false;
         }
     }
+    static const BYTE kCall[6] = {0xFF, 0x91, 0xB4, 0x01, 0x00, 0x00};
     for (int i = 0; i < 2; ++i) {
         const Site& s = kSites[i];
-        if (SiteHooked(base, s)) continue;
-        if (DWORD other = CallAt(base, s)) {
-            g_next[i] = reinterpret_cast<SetPSConstF>(other);
-            Log("LeadD3DRender+0x%lX already hooked by another mod (-> %08lX); chaining", s.rva, other);
-        }
-        if (!Patch(base, s)) {
-            Log("VirtualProtect failed at LeadD3DRender+0x%lX", s.rva);
+        int r = scc::ChainCall6(base + s.rva, kCall, s.stub, reinterpret_cast<void**>(&g_next[i]));
+        if (r == 2) continue;
+        if (r <= 0) {
+            Log("%s at LeadD3DRender+0x%lX", r ? "VirtualProtect failed" : "Unexpected bytes", s.rva);
             return false;
         }
-        Log("Hooked LeadD3DRender+0x%lX %s", s.rva, s.what);
+        Log("Hooked LeadD3DRender+0x%lX %s%s", s.rva, s.what, g_next[i] ? ", chained to an earlier hook" : "");
     }
     return true;
 }
@@ -318,10 +305,10 @@ void InstallPsHooks(BYTE* base) {
 }
 
 DWORD WINAPI Worker(LPVOID) {
-    // Leave [Post] features to Fusion Fix when it is installed.
-    bool post = !scc::FusionFixPresent();
-    if (!post) Log("Fusion Fix found; [Post] left to it");
-    if (post) InstallBwHooks();
+    const char* other = scc::DoneByOther(scc::Job::PostFx);
+    bool post = !other;
+    if (other) Log("%s does [Post]: left to it", other);
+    else InstallBwHooks();
     HMODULE render = nullptr;
     for (int i = 0; i < 60000 && !(render = GetModuleHandleA("LeadD3DRender.dll")); ++i) Sleep(5);
     if (!render) {
