@@ -1,0 +1,422 @@
+# ConvictionBloom: the INI's ;@ text in every language the mod manager offers. UTF-8.
+# One group per English text (en=...), then each language. check-ini lists what is missing.
+
+en=BLOOM
+fr=BLOOM
+it=BLOOM
+de=BLOOM
+es=BLOOM
+nb=BLOOM
+nl=BLOOM
+sv=BLOOM
+da=BLOOM
+ru=СВЕЧЕНИЕ
+uk=СВІТІННЯ
+zh=泛光
+ar=التوهج
+
+en=Glow around bright lights.
+fr=Halo autour des lumières vives.
+it=Alone attorno alle luci intense.
+de=Leuchten um helle Lichter.
+es=Resplandor alrededor de las luces intensas.
+nb=Glød rundt sterke lys.
+nl=Gloed rond felle lichten.
+sv=Sken runt starka ljus.
+da=Glød omkring stærke lys.
+ru=Ореол вокруг ярких источников света.
+uk=Сяйво навколо яскравих джерел світла.
+zh=明亮光源周围的光晕。
+ar=توهج حول الأضواء الساطعة.
+
+en=SUBTLE
+fr=SUBTIL
+it=LEGGERO
+de=DEZENT
+es=SUTIL
+nb=DEMPET
+nl=SUBTIEL
+sv=SUBTIL
+da=DISKRET
+ru=МЯГКИЙ
+uk=М’ЯКЕ
+zh=柔和
+ar=خفيف
+
+en=Less glow, only bright lights.
+fr=Moins de halo, seulement sur les lumières vives.
+it=Meno alone, solo sulle luci intense.
+de=Weniger Leuchten, nur bei hellen Lichtern.
+es=Menos resplandor, solo en las luces intensas.
+nb=Mindre glød, bare sterke lys.
+nl=Minder gloed, alleen felle lichten.
+sv=Mindre sken, bara starka ljus.
+da=Mindre glød, kun stærke lys.
+ru=Слабее, светятся только яркие огни.
+uk=Менше сяйва, лише яскраві джерела.
+zh=光晕较弱，仅限明亮光源。
+ar=توهج أقل، للأضواء الساطعة فقط.
+
+en=NORMAL
+fr=NORMAL
+it=NORMALE
+de=NORMAL
+es=NORMAL
+nb=NORMAL
+nl=NORMAAL
+sv=NORMAL
+da=NORMAL
+ru=ОБЫЧНЫЙ
+uk=ЗВИЧАЙНЕ
+zh=标准
+ar=عادي
+
+en=The game's own bloom.
+fr=Le bloom d'origine du jeu.
+it=Il bloom originale del gioco.
+de=Der Bloom-Effekt des Spiels.
+es=El bloom original del juego.
+nb=Spillets egen bloom.
+nl=De eigen bloom van de game.
+sv=Spelets egen bloom.
+da=Spillets egen bloom.
+ru=Свечение как в игре.
+uk=Оригінальне світіння гри.
+zh=游戏原版泛光。
+ar=توهج اللعبة الأصلي.
+
+en=STRONG
+fr=FORT
+it=FORTE
+de=STARK
+es=FUERTE
+nb=STERK
+nl=STERK
+sv=STARK
+da=STÆRK
+ru=СИЛЬНЫЙ
+uk=СИЛЬНЕ
+zh=强烈
+ar=قوي
+
+en=Bright glow and wide haze.
+fr=Halo vif et large voile lumineux.
+it=Alone intenso e foschia ampia.
+de=Helles Leuchten und weiter Schleier.
+es=Resplandor intenso y halo amplio.
+nb=Sterk glød og bred dis.
+nl=Felle gloed en brede waas.
+sv=Starkt sken och brett dis.
+da=Kraftig glød og bred dis.
+ru=Яркое свечение и широкая дымка.
+uk=Яскраве сяйво й широкий серпанок.
+zh=明亮光晕与大范围雾光。
+ar=توهج ساطع وهالة واسعة.
+
+en=EFFECTS
+fr=EFFETS
+it=EFFETTI
+de=EFFEKTE
+es=EFECTOS
+nb=EFFEKTER
+nl=EFFECTEN
+sv=EFFEKTER
+da=EFFEKTER
+ru=ЭФФЕКТЫ
+uk=ЕФЕКТИ
+zh=效果
+ar=المؤثرات
+
+en=ENABLE
+fr=ACTIVER
+it=ATTIVA
+de=AKTIVIEREN
+es=ACTIVAR
+nb=AKTIVER
+nl=INSCHAKELEN
+sv=AKTIVERA
+da=AKTIVÉR
+ru=ВКЛЮЧИТЬ
+uk=УВІМКНУТИ
+zh=启用
+ar=تفعيل
+
+en=Turns this mod's effect on.
+fr=Active l'effet de ce mod.
+it=Attiva l'effetto di questa mod.
+de=Schaltet die Mod ein.
+es=Activa el efecto de este mod.
+nb=Slår på effekten av modden.
+nl=Schakelt het effect van deze mod in.
+sv=Slår på moddens effekt.
+da=Slår moddens effekt til.
+ru=Включает эффект этого мода.
+uk=Вмикає дію цього моду.
+zh=开启此模组的效果。
+ar=يشغل تأثير هذا التعديل.
+
+en=BLOOM STRENGTH
+fr=INTENSITÉ DU BLOOM
+it=INTENSITÀ BLOOM
+de=BLOOM-STÄRKE
+es=INTENSIDAD DEL BLOOM
+nb=BLOOM-STYRKE
+nl=BLOOMSTERKTE
+sv=BLOOMSTYRKA
+da=BLOOM-STYRKE
+ru=СИЛА СВЕЧЕНИЯ
+uk=СИЛА СВІТІННЯ
+zh=泛光强度
+ar=قوة التوهج
+
+en=How strong the glow around lights is. 0 = none, 1 = normal.
+fr=Intensité du halo autour des lumières. 0 = aucun, 1 = normal.
+it=Intensità dell'alone attorno alle luci. 0 = nessuno, 1 = normale.
+de=Wie stark Lichter leuchten. 0 = gar nicht, 1 = normal.
+es=Intensidad del resplandor alrededor de las luces. 0 = nada, 1 = normal.
+nb=Hvor sterk gløden rundt lys er. 0 = ingen, 1 = normal.
+nl=Hoe sterk de gloed rond lichten is. 0 = geen, 1 = normaal.
+sv=Hur starkt skenet runt ljusen är. 0 = inget, 1 = normalt.
+da=Hvor kraftig gløden omkring lys er. 0 = ingen, 1 = normal.
+ru=Насколько сильно светятся огни. 0 = нет, 1 = обычно.
+uk=Наскільки сильне сяйво навколо світла. 0 = немає, 1 = звичайне.
+zh=光源周围光晕的强度。0 = 无，1 = 正常。
+ar=مدى قوة التوهج حول الأضواء. 0 = بلا، 1 = عادي.
+
+en=GLOW THRESHOLD
+fr=SEUIL DU HALO
+it=SOGLIA ALONE
+de=LEUCHTSCHWELLE
+es=UMBRAL DE RESPLANDOR
+nb=GLØDTERSKEL
+nl=GLOEIDREMPEL
+sv=SKENTRÖSKEL
+da=GLØDETÆRSKEL
+ru=ПОРОГ СВЕЧЕНИЯ
+uk=ПОРІГ СВІТІННЯ
+zh=光晕阈值
+ar=عتبة التوهج
+
+en=Higher = only the brightest lights glow.
+fr=Plus haut = seules les lumières les plus vives brillent.
+it=Più alto = solo le luci più intense hanno l'alone.
+de=Höher = nur die hellsten Lichter leuchten.
+es=Más alto = solo brillan las luces más intensas.
+nb=Høyere = bare de sterkeste lysene gløder.
+nl=Hoger = alleen de felste lichten gloeien.
+sv=Högre = bara de starkaste ljusen får sken.
+da=Højere = kun de stærkeste lys gløder.
+ru=Выше = светятся только самые яркие огни.
+uk=Більше = світяться лише найяскравіші джерела.
+zh=越高 = 只有最亮的光源发光。
+ar=أعلى = تتوهج الأضواء الأسطع فقط.
+
+en=TIGHT GLOW
+fr=HALO SERRÉ
+it=ALONE STRETTO
+de=ENGES LEUCHTEN
+es=RESPLANDOR CERCANO
+nb=SMAL GLØD
+nl=SMALLE GLOED
+sv=SMALT SKEN
+da=SMAL GLØD
+ru=УЗКОЕ СВЕЧЕНИЕ
+uk=ВУЗЬКЕ СЯЙВО
+zh=紧凑光晕
+ar=توهج ضيق
+
+en=Amount of small, sharp glow right around lights.
+fr=Quantité de halo fin et net tout autour des lumières.
+it=Quantità di alone piccolo e netto attorno alle luci.
+de=Menge an kleinem, scharfem Leuchten direkt um Lichter.
+es=Cantidad de resplandor pequeño y nítido junto a las luces.
+nb=Mengde liten, skarp glød tett rundt lys.
+nl=Hoeveelheid kleine, scherpe gloed vlak rond lichten.
+sv=Mängd litet, skarpt sken precis runt ljusen.
+da=Mængden af lille, skarp glød lige omkring lys.
+ru=Сила мелкого четкого свечения прямо у огней.
+uk=Кількість дрібного різкого сяйва біля самих джерел світла.
+zh=紧贴光源的细小锐利光晕量。
+ar=مقدار التوهج الصغير الحاد حول الأضواء مباشرة.
+
+en=MEDIUM GLOW
+fr=HALO MOYEN
+it=ALONE MEDIO
+de=MITTLERES LEUCHTEN
+es=RESPLANDOR MEDIO
+nb=MIDDELS GLØD
+nl=MIDDELGROTE GLOED
+sv=MEDELSTORT SKEN
+da=MELLEM GLØD
+ru=СРЕДНЕЕ СВЕЧЕНИЕ
+uk=СЕРЕДНЄ СЯЙВО
+zh=中光晕
+ar=توهج متوسط
+
+en=Amount of medium-sized glow.
+fr=Quantité de halo de taille moyenne.
+it=Quantità di alone di media ampiezza.
+de=Menge an mittelgroßem Leuchten.
+es=Cantidad de resplandor de tamaño medio.
+nb=Mengde middels stor glød.
+nl=Hoeveelheid middelgrote gloed.
+sv=Mängd medelstort sken.
+da=Mængden af mellemstor glød.
+ru=Сила свечения среднего размера.
+uk=Кількість сяйва середнього розміру.
+zh=中等范围光晕量。
+ar=مقدار التوهج متوسط الحجم.
+
+en=WIDE HAZE
+fr=VOILE LARGE
+it=FOSCHIA AMPIA
+de=WEITER SCHLEIER
+es=HALO AMPLIO
+nb=BRED DIS
+nl=BREDE WAAS
+sv=BRETT DIS
+da=BRED DIS
+ru=ШИРОКАЯ ДЫМКА
+uk=ШИРОКИЙ СЕРПАНОК
+zh=广域雾光
+ar=هالة واسعة
+
+en=Amount of soft haze spreading far from lights.
+fr=Quantité de voile doux qui s'étend loin des lumières.
+it=Quantità di foschia morbida che si estende lontano dalle luci.
+de=Menge an weichem Schleier, der sich weit um Lichter ausbreitet.
+es=Cantidad de halo suave que se extiende lejos de las luces.
+nb=Mengde myk dis som sprer seg langt fra lys.
+nl=Hoeveelheid zachte waas die zich ver rond lichten verspreidt.
+sv=Mängd mjukt dis som sprider sig långt från ljusen.
+da=Mængden af blød dis, der breder sig langt fra lys.
+ru=Сила мягкой дымки, расходящейся далеко от огней.
+uk=Кількість м’якого серпанку, що далеко розходиться від світла.
+zh=从光源向远处扩散的柔和雾光量。
+ar=مقدار الهالة الناعمة الممتدة بعيدا عن الأضواء.
+
+en=NO DEPTH OF FIELD
+fr=SANS PROFONDEUR DE CHAMP
+it=SENZA PROFONDITÀ DI CAMPO
+de=KEINE TIEFENSCHÄRFE
+es=SIN PROFUNDIDAD DE CAMPO
+nb=INGEN DYBDESKARPHET
+nl=GEEN SCHERPTEDIEPTE
+sv=INGET SKÄRPEDJUP
+da=INGEN DYBDESKARPHED
+ru=БЕЗ ГЛУБИНЫ РЕЗКОСТИ
+uk=БЕЗ ГЛИБИНИ РІЗКОСТІ
+zh=关闭景深
+ar=بلا عمق ميدان
+
+en=No background blur.
+fr=Pas de flou d'arrière-plan.
+it=Nessuna sfocatura dello sfondo.
+de=Keine Unschärfe im Hintergrund.
+es=Sin desenfoque del fondo.
+nb=Ingen uskarp bakgrunn.
+nl=Geen onscherpe achtergrond.
+sv=Ingen oskärpa i bakgrunden.
+da=Ingen sløret baggrund.
+ru=Фон не размывается.
+uk=Без розмиття фону.
+zh=背景不再模糊。
+ar=بلا تمويه للخلفية.
+
+en=NO BLACK AND WHITE
+fr=SANS NOIR ET BLANC
+it=SENZA BIANCO E NERO
+de=KEIN SCHWARZWEISS
+es=SIN BLANCO Y NEGRO
+nb=UTEN SVART-HVITT
+nl=GEEN ZWART-WIT
+sv=INGET SVARTVITT
+da=UDEN SORT-HVID
+ru=БЕЗ ЧЕРНО-БЕЛОГО
+uk=БЕЗ ЧОРНО-БІЛОГО
+zh=关闭黑白滤镜
+ar=بلا أبيض وأسود
+
+en=Colour stays when you are hidden.
+fr=Les couleurs restent quand vous êtes caché.
+it=I colori restano quando sei nascosto.
+de=Farben bleiben, wenn du versteckt bist.
+es=El color se mantiene cuando estás oculto.
+nb=Fargene blir værende når du er skjult.
+nl=Kleur blijft als je verborgen bent.
+sv=Färgen finns kvar när du är dold.
+da=Farverne bliver, når du er skjult.
+ru=Цвета остаются, когда вы в тени.
+uk=Кольори лишаються, коли ви в тіні.
+zh=隐蔽时画面保持彩色。
+ar=تبقى الألوان عندما تكون مختبئا.
+
+en=GLOW CUE
+fr=INDICE LUMINEUX
+it=SEGNALE LUMINOSO
+de=LEUCHTHINWEIS
+es=AVISO LUMINOSO
+nb=GLØDSIGNAL
+nl=GLOEDSIGNAAL
+sv=SKENSIGNAL
+da=GLØDESIGNAL
+ru=СИГНАЛ СВЕЧЕНИЕМ
+uk=СИГНАЛ СЯЙВОМ
+zh=光晕提示
+ar=إشارة التوهج
+
+en=OFF
+fr=DÉSACTIVÉ
+it=DISATTIVATO
+de=AUS
+es=DESACTIVADO
+nb=AV
+nl=UIT
+sv=AV
+da=FRA
+ru=ВЫКЛ
+uk=ВИМКНЕНО
+zh=关闭
+ar=إيقاف
+
+en=WHILE HIDDEN
+fr=QUAND CACHÉ
+it=QUANDO NASCOSTO
+de=WENN VERSTECKT
+es=SI ESTÁS OCULTO
+nb=NÅR SKJULT
+nl=VERBORGEN
+sv=NÄR DU ÄR DOLD
+da=NÅR SKJULT
+ru=В ТЕНИ
+uk=У ТІНІ
+zh=隐蔽时
+ar=عند الاختباء
+
+en=WHILE LIT
+fr=QUAND ÉCLAIRÉ
+it=QUANDO ILLUMINATO
+de=IM LICHT
+es=SI ESTÁS A LA LUZ
+nb=NÅR OPPLYST
+nl=IN HET LICHT
+sv=NÄR DU ÄR BELYST
+da=NÅR OPLYST
+ru=НА СВЕТУ
+uk=НА СВІТЛІ
+zh=被照亮时
+ar=في الضوء
+
+en=The picture glows to show if you are hidden.
+fr=L'image s'illumine pour indiquer si vous êtes caché.
+it=L'immagine si illumina per indicare se sei nascosto.
+de=Das Bild leuchtet und zeigt so, ob du versteckt bist.
+es=La imagen brilla para indicar si estás oculto.
+nb=Bildet gløder for å vise om du er skjult.
+nl=Het beeld gloeit om te tonen of je verborgen bent.
+sv=Bilden lyser för att visa om du är dold.
+da=Billedet gløder for at vise, om du er skjult.
+ru=Свечение картинки показывает, в тени ли вы.
+uk=Картинка світиться, показуючи, чи ви в тіні.
+zh=画面发光以提示你是否处于隐蔽状态。
+ar=تتوهج الصورة لتبين إن كنت مختبئا.
