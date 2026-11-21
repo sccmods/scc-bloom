@@ -2,6 +2,9 @@
 // Tunes bloom only: strength, threshold and the mix of the three blur sizes. Nothing else in the
 // post-process chain (tonemapping, levels, DOF, colour) is touched.
 //
+// Builds: retail 1.04 and Ubisoft Connect 2015. The LeadD3DRender RVAs below are the same in both
+// renderer builds (0x4C097A39, 0x55DB6413); exe addresses are retail, with the Ubisoft one in the code.
+//
 // How the game drives bloom (LeadD3DRender.dll timestamp 0x4C097A39):
 //   The level's blended l3d::PostOptions (Lead3DEngine reflection group "Bloom") holds
 //     +0x7C Small Factor (1.0)  +0x80 Medium Factor (0.3)  +0x84 Large Factor (0.2)
@@ -206,10 +209,6 @@ DWORD CallAt(const BYTE* base, const Site& s) {
 
 bool InstallHooks(HMODULE render) {
     BYTE* base = reinterpret_cast<BYTE*>(render);
-    auto nt = reinterpret_cast<const IMAGE_NT_HEADERS*>(base + reinterpret_cast<const IMAGE_DOS_HEADER*>(base)->e_lfanew);
-    if (nt->FileHeader.TimeDateStamp != 0x4C097A39)
-        Log("LeadD3DRender.dll timestamp %08lX (expected 4C097A39); relying on byte checks",
-            nt->FileHeader.TimeDateStamp);
     // A site holds the original device call, our own stub, or another mod's "E8 <rel32> 90" stub
     // with the same signature, which we then call instead of the device.
     for (const Site& s : kSites) {
@@ -264,7 +263,7 @@ volatile LONG g_bwCount = 0;
 volatile bool g_bwLinked = false;  // a drawn view matched a viewport's PostOptions*
 bool g_bwHooked = false;
 
-constexpr DWORD kVaGetEngine = 0x792C63;  // UGameEngine* __cdecl()
+const DWORD kVaGetEngine = scc::VA(0x792C63, 0x792ECC);  // UGameEngine* __cdecl()
 
 // obj's index in the engine's viewports (client +0x44, TArray +0x2C; 0 = player 1), or -1.
 int ViewportIndex(void* obj) {
@@ -360,7 +359,7 @@ __declspec(naked) void Thunk_ExtractPs() {
     }
 }
 
-constexpr DWORD kVaBwFilter = 0x8333E0;
+const DWORD kVaBwFilter = scc::VA(0x8333E0, 0x8336FB);
 using BwFilterFn = void(__cdecl*)(float target, float fade, void* obj);
 
 void __cdecl Stub_BwFilter(float target, float fade, void* obj) {
@@ -392,14 +391,14 @@ void ApplyBwNow() {
 }
 
 struct ExeCall {
-    DWORD va;
+    DWORD retail, ubi;
     const char* anchor;  // starts at the call
 };
 const ExeCall kBwCalls[] = {
-    {0x518AFB, "E8 ?? ?? ?? ?? D9 05 ?? ?? ?? ?? 83 C4 0C 33 F6 56 51"},
-    {0x56B25C, "E8 ?? ?? ?? ?? 83 C4 0C 83 3D ?? ?? ?? ?? ?? 0F 8C"},
-    {0x56B34F, "E8 ?? ?? ?? ?? 83 C4 0C 83 3D ?? ?? ?? ?? ?? 7C 77 7F 09"},
-    {0x833437, "E8 ?? ?? ?? ?? 83 C4 0C C3"},
+    {0x518AFB, 0x5191C8, "E8 ?? ?? ?? ?? D9 05 ?? ?? ?? ?? 83 C4 0C 33 F6 56 51"},
+    {0x56B25C, 0x56B783, "E8 ?? ?? ?? ?? 83 C4 0C 83 3D ?? ?? ?? ?? ?? 0F 8C"},
+    {0x56B34F, 0x56B876, "E8 ?? ?? ?? ?? 83 C4 0C 83 3D ?? ?? ?? ?? ?? 7C 77 7F 09"},
+    {0x833437, 0x833752, "E8 ?? ?? ?? ?? 83 C4 0C C3"},
 };
 
 // All four or none: a partly redirected set would record a stale target.
@@ -408,24 +407,33 @@ void InstallBwHooks() {
         Log("Not Conviction_game.exe at 0x400000; DisableBWFilter / GlowCue not installed");
         return;
     }
+    if (!kVaGetEngine) {
+        Log("DisableBWFilter / GlowCue not available on %s", scc::BuildName(scc::GameBuild()));
+        return;
+    }
     void* stub = reinterpret_cast<void*>(&Stub_BwFilter);
-    if (!scc::CheckBytes(kVaGetEngine, "83 3D 78 21 3A 01 00 75 09 A1 70 23")) {
+    // cmp dword [g],0 ; jne ; mov eax,[g2]: the two globals differ per build
+    const char* getEngine = scc::GameBuild() == scc::BUILD_RETAIL ? "83 3D 78 21 3A 01 00 75 09 A1 70 23"
+                                                                  : "83 3D 38 32 3A 01 00 75 09 A1 2C 34";
+    if (!scc::CheckBytes(kVaGetEngine, getEngine)) {
         Log("Unexpected bytes at %08lX (GetEngine); DisableBWFilter / GlowCue not installed", kVaGetEngine);
         return;
     }
     for (const ExeCall& c : kBwCalls) {
-        const BYTE* p = reinterpret_cast<const BYTE*>(c.va);
-        DWORD t = scc::CheckBytes(c.va, c.anchor) ? RelTarget(p) : 0;
+        DWORD va = scc::VA(c.retail, c.ubi);
+        const BYTE* p = reinterpret_cast<const BYTE*>(va);
+        DWORD t = scc::CheckBytes(va, c.anchor) ? RelTarget(p) : 0;
         if (t != kVaBwFilter && t != reinterpret_cast<DWORD>(stub)) {
-            Log("Unexpected bytes at %08lX (B&W filter call); DisableBWFilter / GlowCue not installed", c.va);
+            Log("Unexpected bytes at %08lX (B&W filter call); DisableBWFilter / GlowCue not installed", va);
             return;
         }
     }
     for (const ExeCall& c : kBwCalls) {
-        BYTE* p = reinterpret_cast<BYTE*>(c.va);
+        DWORD va = scc::VA(c.retail, c.ubi);
+        BYTE* p = reinterpret_cast<BYTE*>(va);
         if (RelTarget(p) == reinterpret_cast<DWORD>(stub)) continue;
-        if (WriteRelCall(p, stub)) Log("Hooked %08lX B&W filter call", c.va);
-        else Log("VirtualProtect failed at %08lX", c.va);
+        if (WriteRelCall(p, stub)) Log("Hooked %08lX B&W filter call", va);
+        else Log("VirtualProtect failed at %08lX", va);
     }
     g_bwHooked = true;
 }
@@ -484,6 +492,12 @@ DWORD WINAPI Worker(LPVOID) {
         return 0;
     }
     WaitModuleReady(render);  // not while the loader is still relocating it
+    int rb = scc::RenderBuild(render);
+    if (!rb) {
+        Log("LeadD3DRender.dll is an unknown build; nothing patched there");
+        return 0;
+    }
+    Log("LeadD3DRender.dll: %s", scc::BuildName(rb));
     if (post) InstallPsHooks(reinterpret_cast<BYTE*>(render));
     if (!InstallHooks(render)) return 0;
 
@@ -524,7 +538,7 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
     if (GetPrivateProfileIntA("MAIN", "Log", 1, g_ini) != 0) {
         g_log = OpenLog(g_dir, "ConvictionBloom");
     }
-    Log("ConvictionBloom loaded");
+    Log("ConvictionBloom loaded (game build: %s)", scc::BuildName(scc::GameBuild()));
     IniTime(&g_iniTime);
     LoadSettings(true);
     if (HANDLE h = CreateThread(nullptr, 0, Worker, nullptr, 0, nullptr)) CloseHandle(h);
