@@ -74,13 +74,13 @@ float Clamp(float v, float lo, float hi) { return v < lo ? lo : (v > hi ? hi : v
 void LoadSettings(bool log) {
     Settings s;
     if (GetPrivateProfileIntA("Bloom", "Enable", 1, g_ini) != 0) {
-        s.intensity = Clamp(ReadFloat("Bloom", "Intensity", 1.0f), 0.0f, 100.0f);
-        s.threshold = Clamp(ReadFloat("Bloom", "Threshold", 1.0f), 0.0f, 100.0f);
+        s.intensity = Clamp(ReadFloat("Bloom", "Intensity", 0.6f), 0.0f, 100.0f);
+        s.threshold = Clamp(ReadFloat("Bloom", "Threshold", 1.2f), 0.0f, 100.0f);
         s.small = Clamp(ReadFloat("Bloom", "SmallWeight", 1.0f), 0.0f, 100.0f);
-        s.medium = Clamp(ReadFloat("Bloom", "MediumWeight", 1.0f), 0.0f, 100.0f);
-        s.large = Clamp(ReadFloat("Bloom", "LargeWeight", 1.0f), 0.0f, 100.0f);
-        s.noDof = GetPrivateProfileIntA("Post", "DisableDOF", 0, g_ini) != 0;
-        s.noBw = GetPrivateProfileIntA("Post", "DisableBWFilter", 0, g_ini) != 0;
+        s.medium = Clamp(ReadFloat("Bloom", "MediumWeight", 0.8f), 0.0f, 100.0f);
+        s.large = Clamp(ReadFloat("Bloom", "LargeWeight", 0.6f), 0.0f, 100.0f);
+        s.noDof = GetPrivateProfileIntA("Post", "DisableDOF", 1, g_ini) != 0;
+        s.noBw = GetPrivateProfileIntA("Post", "DisableBWFilter", 1, g_ini) != 0;
         UINT cue = GetPrivateProfileIntA("Post", "GlowCue", 0, g_ini);
         s.glowCue = cue <= 2 ? (int)cue : 0;
     }  // Enable = 0: all multipliers stay 1.0 = vanilla
