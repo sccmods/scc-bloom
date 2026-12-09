@@ -481,10 +481,7 @@ void InstallPsHooks(BYTE* base) {
 }
 
 DWORD WINAPI Worker(LPVOID) {
-    const char* other = scc::DoneByOther(scc::Job::PostFx);
-    bool post = !other;
-    if (other) Log("%s does [Post]: left to it", other);
-    else InstallBwHooks();
+    InstallBwHooks();
     HMODULE render = nullptr;
     for (int i = 0; i < 60000 && !(render = GetModuleHandleA("LeadD3DRender.dll")); ++i) Sleep(5);
     if (!render) {
@@ -498,7 +495,7 @@ DWORD WINAPI Worker(LPVOID) {
         return 0;
     }
     Log("LeadD3DRender.dll: %s", scc::BuildName(rb));
-    if (post) InstallPsHooks(reinterpret_cast<BYTE*>(render));
+    InstallPsHooks(reinterpret_cast<BYTE*>(render));
     if (!InstallHooks(render)) return 0;
 
     // Live reload without Conviction.Sync: a change applies within a second (DisableBWFilter from
